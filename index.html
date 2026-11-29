@@ -112,6 +112,39 @@
         </div>
     </div>
 
+    <div class="modal-overlay color-book-overlay" id="colorBookModal" style="z-index: 1500;" aria-hidden="true">
+        <section class="color-book-card" role="dialog" aria-modal="true" aria-labelledby="colorBookTitle" tabindex="-1">
+            <header class="color-book-header">
+                <h1 id="colorBookTitle">Farbenbuch</h1>
+                <button type="button" class="close-btn" id="closeColorBookBtn" aria-label="Farbenbuch schließen">&times;</button>
+            </header>
+            <div class="color-book-page-controls">
+                <button type="button" class="page-btn" id="previousColorBookPageBtn" aria-label="Vorherige Farbseite">←</button>
+                <span id="colorBookPageIndicator" class="page-number">Seite 1</span>
+                <button type="button" class="page-btn" id="nextColorBookPageBtn" aria-label="Nächste Farbseite">→</button>
+                <button type="button" class="page-btn color-book-add-page" id="addColorBookPageBtn">+ Seite</button>
+            </div>
+            <div id="colorBookGrid" class="color-book-grid" aria-label="Farben dieser Seite"></div>
+            <form id="colorBookForm" class="color-book-form">
+                <h2 id="colorBookFormTitle">Farbe hinzufügen</h2>
+                <label>Farbname
+                    <input id="colorBookNameInput" type="text" maxlength="40" placeholder="z. B. Schwarz" autocomplete="off">
+                </label>
+                <label>HEX-Farbcode
+                    <div class="color-book-hex-row">
+                        <input id="colorBookHexInput" type="text" maxlength="7" placeholder="#000000" autocomplete="off" spellcheck="false">
+                        <input id="colorBookPicker" type="color" value="#000000" aria-label="Farbe auswählen">
+                    </div>
+                </label>
+                <div class="color-book-form-actions">
+                    <button type="button" class="page-btn" id="cancelColorBookEditBtn">Abbrechen</button>
+                    <button type="submit" class="btn-primary" id="saveColorBookColorBtn">Farbe speichern</button>
+                </div>
+                <p id="colorBookStatus" class="color-book-status" role="status" aria-live="polite"></p>
+            </form>
+        </section>
+    </div>
+
     <!-- Notizbuchfenster -->
     <div class="modal-overlay" id="notebookModal" style="z-index: 110;">
         <div class="modal-card notebook-card">

@@ -43,7 +43,17 @@ function button(label, attributes = "") {
     return `<button type="button" ${BUTTON_MOUSE_DOWN} ${attributes}>${label}</button>`;
 }
 
-export function initializeSlimToolbar({ recentColorsKey, extraButtonId } = {}) {
+function escapeHtml(value) {
+    return String(value).replace(/[&<>"']/g, character => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;"
+    })[character]);
+}
+
+export function initializeSlimToolbar({ recentColorsKey, colorBookKey, extraButtonId } = {}) {
     if (document.getElementById("slimToolbar")) return;
 
     const toolbar = document.createElement("div");
@@ -58,9 +68,15 @@ export function initializeSlimToolbar({ recentColorsKey, extraButtonId } = {}) {
             ${button("I", 'data-command="italic" title="Kursiv" aria-label="Kursiv"')}
             ${button("U", 'data-command="underline" title="Unterstrichen" aria-label="Unterstrichen"')}
             ${button("S", 'data-command="strikeThrough" title="Durchgestrichen" aria-label="Durchgestrichen"')}
-            ${button("A", 'class="slim-panel-toggle slim-text-color" data-panel-target="farben" aria-expanded="false" title="Textfarbe ändern" aria-label="Textfarbe ändern"')}
             <span class="slim-bar-divider slim-notebook-divider" aria-hidden="true"></span>
-            ${button("Regler", 'class="slim-panel-toggle" data-panel-target="regler" aria-expanded="false"')}
+            <div class="slim-tools-menu">
+                ${button('<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="8" cy="7" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="10" cy="17" r="2"/></svg>', 'class="slim-tools-menu-toggle" aria-expanded="false" title="Weitere Formatwerkzeuge" aria-label="Weitere Formatwerkzeuge"')}
+                <div class="slim-tools-menu-items" role="group" aria-label="Farbwerkzeuge" hidden>
+                    ${button('<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/><circle cx="8" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="10" cy="18" r="2"/></svg>', 'class="slim-panel-toggle slim-tool-icon" data-panel-target="regler" aria-expanded="false" title="Regler" aria-label="Regler"')}
+                    ${button('<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 19 6-14h2l6 14M7.5 13h9"/></svg>', 'class="slim-panel-toggle slim-text-color slim-tool-icon" data-panel-target="farben" aria-expanded="false" title="Textfarbe" aria-label="Textfarbe"')}
+                    ${button('<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5A2.5 2.5 0 0 1 7.5 2H20v18H7.5A2.5 2.5 0 0 1 5 17.5zM5 4.5v13M8 6h8M8 10h8"/></svg>', 'class="slim-color-book-button slim-tool-icon" data-action="open-color-book" title="Farbenbuch" aria-label="Farbenbuch"')}
+                </div>
+            </div>
             ${button("Schriftarten", 'class="slim-panel-toggle" data-panel-target="fonts" aria-expanded="false"')}
         </div>
         <div class="slim-bar-panels" hidden>
@@ -110,6 +126,19 @@ export function initializeSlimToolbar({ recentColorsKey, extraButtonId } = {}) {
     const quickActions = toolbar.querySelector(".slim-bar-quick-actions");
     const extraButton = extraButtonId ? document.getElementById(extraButtonId) : null;
     const notebookDivider = toolbar.querySelector(".slim-notebook-divider");
+    const toolsMenu = toolbar.querySelector(".slim-tools-menu");
+    const toolsMenuToggle = toolbar.querySelector(".slim-tools-menu-toggle");
+    const toolsMenuItems = toolbar.querySelector(".slim-tools-menu-items");
+    const colorBookModal = document.getElementById("colorBookModal");
+    const colorBookGrid = document.getElementById("colorBookGrid");
+    const colorBookNameInput = document.getElementById("colorBookNameInput");
+    const colorBookHexInput = document.getElementById("colorBookHexInput");
+    const colorBookPicker = document.getElementById("colorBookPicker");
+    const colorBookPageIndicator = document.getElementById("colorBookPageIndicator");
+    const colorBookStatus = document.getElementById("colorBookStatus");
+    let colorBookPageIndex = 0;
+    let selectedColorSlot = null;
+    let colorBookPages = readColorBook();
     if (extraButton) {
         extraButton.classList.add("slim-bullet-button");
         extraButton.setAttribute("onmousedown", "event.preventDefault()");
@@ -145,6 +174,95 @@ export function initializeSlimToolbar({ recentColorsKey, extraButtonId } = {}) {
         }
     }
 
+    function readColorBook() {
+        try {
+            const storedBook = JSON.parse(localStorage.getItem(colorBookKey) || "null");
+            if (!storedBook || !Array.isArray(storedBook.pages) || !storedBook.pages.length) return [Array(12).fill(null)];
+            return storedBook.pages.map(page => Array.from({ length: 12 }, (_, index) => {
+                const color = page?.[index];
+                if (!color || !/^#[0-9A-F]{6}$/i.test(color.hex) || typeof color.name !== "string") return null;
+                return { name: color.name.slice(0, 40), hex: color.hex.toUpperCase() };
+            }));
+        } catch (error) {
+            console.warn("Konnte das Farbenbuch nicht laden:", error);
+            return [Array(12).fill(null)];
+        }
+    }
+
+    function saveColorBook() {
+        try {
+            localStorage.setItem(colorBookKey, JSON.stringify({ pages: colorBookPages }));
+            colorBookStatus.textContent = "";
+            return true;
+        } catch (error) {
+            console.error("Farbenbuch konnte nicht gespeichert werden:", error);
+            colorBookStatus.textContent = "Das Farbenbuch konnte nicht gespeichert werden.";
+            return false;
+        }
+    }
+
+    function renderColorBook() {
+        const page = colorBookPages[colorBookPageIndex];
+        colorBookPageIndicator.textContent = `Seite ${colorBookPageIndex + 1} von ${colorBookPages.length}`;
+        document.getElementById("previousColorBookPageBtn").disabled = colorBookPageIndex === 0;
+        document.getElementById("nextColorBookPageBtn").disabled = colorBookPageIndex >= colorBookPages.length - 1;
+        colorBookGrid.innerHTML = page.map((color, index) => `
+            <div class="color-book-slot ${selectedColorSlot === index ? "is-selected" : ""}">
+                <button type="button" class="color-book-swatch" data-slot-index="${index}" ${color ? `style="--saved-color:${color.hex};color:${hexToHsl(color.hex).lightness < 55 ? "#fff" : "#4A5D54"}" aria-label="${escapeHtml(color.name)}, ${color.hex}; als Textfarbe verwenden"` : `aria-label="Farbe ${index + 1} hinzufügen"`}>
+                    ${color ? `<span>${escapeHtml(color.name)}</span><small>${color.hex}</small>` : `<span class="color-book-empty-slot">+<small>Farbe ${index + 1}</small></span>`}
+                </button>
+                ${color ? `<button type="button" class="color-book-edit-slot" data-edit-slot="${index}" aria-label="${escapeHtml(color.name)} bearbeiten" title="Bearbeiten">✎</button>` : ""}
+            </div>`).join("");
+    }
+
+    function closeToolsMenu() {
+        toolsMenuItems.hidden = true;
+        toolsMenuToggle.setAttribute("aria-expanded", "false");
+    }
+
+    function openColorBook() {
+        closeToolsMenu();
+        setPanel("");
+        renderColorBook();
+        colorBookModal.classList.add("active");
+        colorBookModal.setAttribute("aria-hidden", "false");
+        colorBookModal.querySelector(".color-book-card").focus();
+    }
+
+    function closeColorBook() {
+        colorBookModal.classList.remove("active");
+        colorBookModal.setAttribute("aria-hidden", "true");
+        if (activeEditor && savedRange) {
+            activeEditor.focus();
+            restoreSelection();
+        }
+    }
+
+    function editColorSlot(index) {
+        selectedColorSlot = index;
+        const color = colorBookPages[colorBookPageIndex][index];
+        colorBookNameInput.value = color?.name || "";
+        colorBookHexInput.value = color?.hex || "";
+        colorBookPicker.value = color?.hex || "#000000";
+        document.getElementById("colorBookFormTitle").textContent = color ? "Farbe bearbeiten" : "Farbe hinzufügen";
+        colorBookStatus.textContent = "";
+        renderColorBook();
+        if (!color) colorBookNameInput.focus();
+    }
+
+    function applyBookColor(color) {
+        if (!activeEditor) {
+            colorBookStatus.textContent = "Öffne zuerst ein Textfeld, um eine Textfarbe auszuwählen.";
+            return;
+        }
+        stagedColor = color;
+        activeTypingColor = color;
+        setStagedColor(color);
+        runCommand("foreColor", color);
+        rememberColor(color);
+        closeColorBook();
+    }
+
     function renderColors() {
         toolbar.querySelector(".slim-default-colors").innerHTML = DEFAULT_COLORS.map(color =>
             `<button type="button" ${BUTTON_MOUSE_DOWN} class="slim-color-swatch" data-color="${color}" style="background:${color}" aria-label="Standardfarbe ${color}"></button>`
@@ -168,6 +286,7 @@ export function initializeSlimToolbar({ recentColorsKey, extraButtonId } = {}) {
 
     function setPanel(panelName) {
         const isOpen = Boolean(panelName);
+        if (isOpen) closeToolsMenu();
         panels.hidden = !isOpen;
         toolbar.dataset.panel = panelName || "";
         toolbar.querySelectorAll(".slim-panel").forEach(panel => {
@@ -267,6 +386,7 @@ export function initializeSlimToolbar({ recentColorsKey, extraButtonId } = {}) {
         } else if (!keyboardOpen) {
             toolbar.style.removeProperty("bottom");
             setPanel("");
+            closeToolsMenu();
             if (!activeEditor) {
                 baselineHeight = Math.max(window.innerHeight, document.documentElement.clientHeight, viewport?.height || 0);
             }
@@ -295,9 +415,10 @@ export function initializeSlimToolbar({ recentColorsKey, extraButtonId } = {}) {
     });
 
     document.addEventListener("focusout", event => {
+        if (colorBookModal?.contains(event.relatedTarget)) return;
         if (event.target !== activeEditor || toolbar.contains(event.relatedTarget)) return;
         window.setTimeout(() => {
-            if (document.activeElement === activeEditor || toolbar.contains(document.activeElement)) return;
+            if (document.activeElement === activeEditor || toolbar.contains(document.activeElement) || colorBookModal?.contains(document.activeElement)) return;
             activeEditor = null;
             savedRange = null;
             syncToolbarVisibility();
@@ -315,13 +436,28 @@ export function initializeSlimToolbar({ recentColorsKey, extraButtonId } = {}) {
         contextMenuActive = true;
         syncToolbarVisibility();
     });
-    document.addEventListener("pointerdown", () => {
-        if (!contextMenuActive) return;
-        contextMenuActive = false;
-        syncToolbarVisibility();
+    document.addEventListener("pointerdown", event => {
+        if (contextMenuActive) {
+            contextMenuActive = false;
+            syncToolbarVisibility();
+        }
+        if (!toolsMenu.contains(event.target)) closeToolsMenu();
     });
     toolbar.addEventListener("pointerdown", captureSelection);
     toolbar.addEventListener("click", async event => {
+        if (event.target.closest(".slim-tools-menu-toggle")) {
+            const isOpen = !toolsMenuItems.hidden;
+            toolsMenuItems.hidden = isOpen;
+            toolsMenuToggle.setAttribute("aria-expanded", String(!isOpen));
+            setPanel("");
+            return;
+        }
+
+        if (event.target.closest('[data-action="open-color-book"]')) {
+            openColorBook();
+            return;
+        }
+
         const toggle = event.target.closest(".slim-panel-toggle");
         if (toggle) {
             const target = toggle.dataset.panelTarget;
@@ -389,11 +525,95 @@ export function initializeSlimToolbar({ recentColorsKey, extraButtonId } = {}) {
         }
     });
 
+    document.getElementById("closeColorBookBtn").addEventListener("click", closeColorBook);
+    colorBookModal.addEventListener("click", event => {
+        if (event.target === colorBookModal) closeColorBook();
+        const swatch = event.target.closest(".color-book-swatch");
+        if (swatch) {
+            const index = Number(swatch.dataset.slotIndex);
+            const color = colorBookPages[colorBookPageIndex][index];
+            if (color) applyBookColor(color.hex);
+            else editColorSlot(index);
+            return;
+        }
+        const editButton = event.target.closest("[data-edit-slot]");
+        if (editButton) editColorSlot(Number(editButton.dataset.editSlot));
+    });
+    document.getElementById("colorBookForm").addEventListener("submit", event => {
+        event.preventDefault();
+        const hex = colorBookHexInput.value.trim();
+        if (!/^#[0-9A-F]{6}$/i.test(hex)) {
+            colorBookStatus.textContent = "Bitte gib einen gültigen HEX-Code im Format #000000 ein.";
+            colorBookHexInput.setAttribute("aria-invalid", "true");
+            return;
+        }
+        if (selectedColorSlot === null) {
+            colorBookStatus.textContent = "Wähle zuerst einen freien oder vorhandenen Farbplatz.";
+            return;
+        }
+        const page = colorBookPages[colorBookPageIndex];
+        const previousColor = page[selectedColorSlot];
+        page[selectedColorSlot] = { name: colorBookNameInput.value.trim() || hex.toUpperCase(), hex: hex.toUpperCase() };
+        if (!saveColorBook()) {
+            page[selectedColorSlot] = previousColor;
+            return;
+        }
+        colorBookHexInput.removeAttribute("aria-invalid");
+        colorBookStatus.textContent = "Farbe gespeichert.";
+        renderColorBook();
+    });
+    document.getElementById("cancelColorBookEditBtn").addEventListener("click", () => {
+        selectedColorSlot = null;
+        colorBookNameInput.value = "";
+        colorBookHexInput.value = "";
+        colorBookHexInput.removeAttribute("aria-invalid");
+        document.getElementById("colorBookFormTitle").textContent = "Farbe hinzufügen";
+        colorBookStatus.textContent = "";
+        renderColorBook();
+    });
+    document.getElementById("colorBookHexInput").addEventListener("input", event => {
+        const value = event.target.value.trim();
+        if (/^#[0-9A-F]{6}$/i.test(value)) colorBookPicker.value = value;
+        event.target.removeAttribute("aria-invalid");
+    });
+    document.getElementById("colorBookPicker").addEventListener("input", event => {
+        colorBookHexInput.value = event.target.value.toUpperCase();
+        colorBookHexInput.removeAttribute("aria-invalid");
+    });
+    document.getElementById("previousColorBookPageBtn").addEventListener("click", () => {
+        if (colorBookPageIndex === 0) return;
+        colorBookPageIndex -= 1;
+        selectedColorSlot = null;
+        renderColorBook();
+    });
+    document.getElementById("nextColorBookPageBtn").addEventListener("click", () => {
+        if (colorBookPageIndex >= colorBookPages.length - 1) return;
+        colorBookPageIndex += 1;
+        selectedColorSlot = null;
+        renderColorBook();
+    });
+    document.getElementById("addColorBookPageBtn").addEventListener("click", () => {
+        colorBookPages.push(Array(12).fill(null));
+        if (!saveColorBook()) {
+            colorBookPages.pop();
+            return;
+        }
+        colorBookPageIndex = colorBookPages.length - 1;
+        selectedColorSlot = 0;
+        renderColorBook();
+        editColorSlot(0);
+    });
+
     window.addEventListener("resize", syncToolbarVisibility);
     viewport?.addEventListener("resize", syncToolbarVisibility);
     viewport?.addEventListener("scroll", syncToolbarVisibility);
     document.addEventListener("keydown", event => {
-        if (event.key === "Escape" && !toolbar.hidden) setPanel("");
+        if (event.key !== "Escape") return;
+        if (colorBookModal.classList.contains("active")) closeColorBook();
+        else if (!toolbar.hidden) {
+            setPanel("");
+            closeToolsMenu();
+        }
     });
 
     renderColors();
