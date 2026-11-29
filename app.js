@@ -98,7 +98,8 @@ let notebookSaveDirty = false;
 let notebookSaveRevision = 0;
 let notebookStorageReady = false;
 const RECENT_COLORS_KEY = "star-map-recent-colors";
-initializeSlimToolbar({ recentColorsKey: RECENT_COLORS_KEY, extraButtonId: "insertNotebookBulletsBtn" });
+const COLOR_BOOK_KEY = "star-map-color-book";
+initializeSlimToolbar({ recentColorsKey: RECENT_COLORS_KEY, colorBookKey: COLOR_BOOK_KEY, extraButtonId: "insertNotebookBulletsBtn" });
 
 const container = document.getElementById("mindmap");
 const data = { nodes: nodesData, edges: edgesData };
