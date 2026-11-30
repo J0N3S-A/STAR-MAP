@@ -365,48 +365,44 @@ async function closeQuickNoteModal() {
     activeQuickNoteBubbleId = null;
 }
 document.getElementById("closeQuickNoteModal").addEventListener("click", closeQuickNoteModal);
-const quickNoteModalOverlay = document.getElementById("quickNoteModal");
+const contentModal = document.getElementById("contentModal");
+const quickNotesTab = document.getElementById("quickNotesTab");
 let edgeScrollTouch = null;
-quickNoteModalOverlay.addEventListener("touchstart", event => {
-    if (!quickNoteModalOverlay.classList.contains("active") || event.touches.length !== 1) {
+contentModal.addEventListener("touchstart", event => {
+    if (!contentModal.classList.contains("active")
+        || !quickNotesTab.classList.contains("active")
+        || event.touches.length !== 1) {
         edgeScrollTouch = null;
         return;
     }
 
     const touch = event.touches[0];
-    const card = quickNoteModalOverlay.querySelector(".quick-note-modal-card");
-    const editor = quickNoteModalOverlay.querySelector(".quick-note-modal-editor");
-    const cardRect = card.getBoundingClientRect();
-    const cardStyle = window.getComputedStyle(card);
-    const editorStyle = window.getComputedStyle(editor);
-    const edgeWidth = Math.max(48,
-        parseFloat(cardStyle.paddingLeft) + parseFloat(editorStyle.paddingLeft));
-    const isSideEdge = touch.clientX <= cardRect.left + edgeWidth
-        || touch.clientX >= cardRect.right - edgeWidth;
-    if (!isSideEdge || event.target.closest?.("button, input, select, textarea")) {
+    const scrollRect = quickNotesTab.getBoundingClientRect();
+    const isSideMargin = touch.clientX < scrollRect.left || touch.clientX > scrollRect.right;
+    if (!isSideMargin || event.target.closest?.(".modal-header, .tabs, button, input, select, textarea")) {
         edgeScrollTouch = null;
         return;
     }
 
     edgeScrollTouch = { identifier: touch.identifier, lastY: touch.clientY };
 }, { passive: true });
-quickNoteModalOverlay.addEventListener("touchmove", event => {
-    if (!edgeScrollTouch) return;
+contentModal.addEventListener("touchmove", event => {
+    if (!edgeScrollTouch || !contentModal.classList.contains("active")
+        || !quickNotesTab.classList.contains("active")) return;
     const touch = Array.from(event.changedTouches)
         .find(item => item.identifier === edgeScrollTouch.identifier);
     if (!touch) return;
 
     if (event.cancelable) event.preventDefault();
-    const card = quickNoteModalOverlay.querySelector(".quick-note-modal-card");
-    card.scrollTop += edgeScrollTouch.lastY - touch.clientY;
+    quickNotesTab.scrollTop += edgeScrollTouch.lastY - touch.clientY;
     edgeScrollTouch.lastY = touch.clientY;
 }, { passive: false });
-quickNoteModalOverlay.addEventListener("touchend", event => {
+contentModal.addEventListener("touchend", event => {
     if (Array.from(event.changedTouches).some(touch => touch.identifier === edgeScrollTouch?.identifier)) {
         edgeScrollTouch = null;
     }
 });
-quickNoteModalOverlay.addEventListener("touchcancel", () => {
+contentModal.addEventListener("touchcancel", () => {
     edgeScrollTouch = null;
 });
 document.getElementById("bubbleTitleInput").addEventListener("change", (e) => {
