@@ -658,7 +658,9 @@ input:checked + .slider::before { transform: translateX(22px); }
     gap: 20px;
     border: 0;
     border-radius: 0;
-    overflow: hidden;
+    overflow-y: auto;
+    overscroll-behavior-y: contain;
+    -webkit-overflow-scrolling: touch;
 }
 
 .quick-note-modal-header {
@@ -672,10 +674,11 @@ input:checked + .slider::before { transform: translateX(22px); }
 .quick-note-modal-header .close-btn { position: relative; z-index: 21; flex: 0 0 36px; }
 
 .quick-note-modal-editor {
-    flex: 1;
+    flex: 1 0 auto;
     min-height: 0;
     max-height: none;
     padding: clamp(18px, 4vw, 48px);
+    overflow-y: visible;
     border: 1px solid var(--bubble-border);
     border-radius: var(--border-radius-md);
     outline: none;
