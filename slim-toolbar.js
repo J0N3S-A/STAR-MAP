@@ -425,7 +425,10 @@ export function initializeSlimToolbar({ recentColorsKey, colorBookKey, extraButt
         }, 0);
     });
 
-    document.addEventListener("selectionchange", captureSelection);
+    document.addEventListener("selectionchange", () => {
+        captureSelection();
+        window.requestAnimationFrame(syncToolbarVisibility);
+    });
     document.addEventListener("beforeinput", event => {
         if (event.target !== activeEditor || !activeTypingColor || (event.inputType || "").startsWith("delete")) return;
         document.execCommand("styleWithCSS", false, true);
