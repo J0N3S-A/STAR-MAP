@@ -53,7 +53,7 @@ function escapeHtml(value) {
     })[character]);
 }
 
-export function initializeSlimToolbar({ recentColorsKey, colorBookKey, extraButtonId } = {}) {
+export function initializeSlimToolbar({ recentColorsKey, colorBookKey, extraButtonId, colorBookCloud } = {}) {
     if (document.getElementById("slimToolbar")) return;
 
     const toolbar = document.createElement("div");
@@ -139,6 +139,8 @@ export function initializeSlimToolbar({ recentColorsKey, colorBookKey, extraButt
     let colorBookPageIndex = 0;
     let selectedColorSlot = null;
     let colorBookPages = readColorBook();
+    let colorBookCloudUserId = null;
+    let stopColorBookCloudSync = null;
     if (extraButton) {
         extraButton.classList.add("slim-bullet-button");
         extraButton.setAttribute("onmousedown", "event.preventDefault()");
@@ -177,28 +179,95 @@ export function initializeSlimToolbar({ recentColorsKey, colorBookKey, extraButt
     function readColorBook() {
         try {
             const storedBook = JSON.parse(localStorage.getItem(colorBookKey) || "null");
-            if (!storedBook || !Array.isArray(storedBook.pages) || !storedBook.pages.length) return [Array(12).fill(null)];
-            return storedBook.pages.map(page => Array.from({ length: 12 }, (_, index) => {
-                const color = page?.[index];
-                if (!color || !/^#[0-9A-F]{6}$/i.test(color.hex) || typeof color.name !== "string") return null;
-                return { name: color.name.slice(0, 40), hex: color.hex.toUpperCase() };
-            }));
+            return normalizeColorBookPages(storedBook?.pages);
         } catch (error) {
             console.warn("Konnte das Farbenbuch nicht laden:", error);
             return [Array(12).fill(null)];
         }
     }
 
-    function saveColorBook() {
+    function normalizeColorBookPages(pages) {
+        if (!Array.isArray(pages) || !pages.length) return [Array(12).fill(null)];
+        return pages.map(page => Array.from({ length: 12 }, (_, index) => {
+            const color = page?.[index];
+            if (!color || !/^#[0-9A-F]{6}$/i.test(color.hex) || typeof color.name !== "string") return null;
+            return { name: color.name.slice(0, 40), hex: color.hex.toUpperCase() };
+        }));
+    }
+
+    function cacheColorBook() {
+        if (!colorBookKey) return;
         try {
             localStorage.setItem(colorBookKey, JSON.stringify({ pages: colorBookPages }));
-            colorBookStatus.textContent = "";
+        } catch (error) {
+            console.warn("Lokaler Farbenbuch-Cache konnte nicht aktualisiert werden:", error);
+        }
+    }
+
+    function hasSavedColors(pages) {
+        return pages.some(page => page.some(Boolean));
+    }
+
+    async function saveColorBook() {
+        if (!colorBookCloud || !colorBookCloudUserId) {
+            try {
+                localStorage.setItem(colorBookKey, JSON.stringify({ pages: colorBookPages }));
+                colorBookStatus.textContent = colorBookCloud
+                    ? "Lokal gespeichert. Melde dich an, um Farben geräteübergreifend zu synchronisieren."
+                    : "Farbe gespeichert.";
+                return true;
+            } catch (error) {
+                console.error("Farbenbuch konnte nicht lokal gespeichert werden:", error);
+                colorBookStatus.textContent = "Das Farbenbuch konnte nicht gespeichert werden.";
+                return false;
+            }
+        }
+
+        try {
+            const pages = colorBookPages.map(page => page.map(color => color ? { ...color } : null));
+            const colorBookRef = colorBookCloud.doc(colorBookCloud.db, "users", colorBookCloudUserId, "settings", "colorBook");
+            await colorBookCloud.setDoc(colorBookRef, { pages, updatedAt: colorBookCloud.serverTimestamp() });
+            cacheColorBook();
+            colorBookStatus.textContent = "In Firebase gespeichert.";
             return true;
         } catch (error) {
-            console.error("Farbenbuch konnte nicht gespeichert werden:", error);
-            colorBookStatus.textContent = "Das Farbenbuch konnte nicht gespeichert werden.";
+            console.error("Farbenbuch konnte nicht in Firebase gespeichert werden:", error);
+            colorBookStatus.textContent = "Das Farbenbuch konnte nicht in Firebase gespeichert werden.";
             return false;
         }
+    }
+
+    function syncColorBookFromFirebase() {
+        if (!colorBookCloud) return;
+        colorBookCloud.onAuthStateChanged(colorBookCloud.auth, user => {
+            if (stopColorBookCloudSync) stopColorBookCloudSync();
+            stopColorBookCloudSync = null;
+            colorBookCloudUserId = user?.uid || null;
+            if (!user) return;
+
+            const userId = user.uid;
+            const colorBookRef = colorBookCloud.doc(colorBookCloud.db, "users", userId, "settings", "colorBook");
+            stopColorBookCloudSync = colorBookCloud.onSnapshot(colorBookRef, snapshot => {
+                if (colorBookCloudUserId !== userId) return;
+                if (!snapshot.exists()) {
+                    if (hasSavedColors(colorBookPages)) saveColorBook();
+                    return;
+                }
+
+                const cloudBook = snapshot.data();
+                colorBookPages = normalizeColorBookPages(cloudBook.pages);
+                colorBookPageIndex = Math.min(colorBookPageIndex, colorBookPages.length - 1);
+                cacheColorBook();
+                renderColorBook();
+                colorBookStatus.textContent = "Mit Firebase synchronisiert.";
+            }, error => {
+                console.error("Farbenbuch konnte nicht aus Firebase geladen werden:", error);
+                colorBookStatus.textContent = "Das Farbenbuch konnte nicht mit Firebase synchronisiert werden.";
+            });
+        }, error => {
+            console.error("Firebase-Anmeldestatus für das Farbenbuch konnte nicht geladen werden:", error);
+            colorBookStatus.textContent = "Der Firebase-Anmeldestatus konnte nicht geladen werden.";
+        });
     }
 
     function renderColorBook() {
@@ -542,7 +611,7 @@ export function initializeSlimToolbar({ recentColorsKey, colorBookKey, extraButt
         const editButton = event.target.closest("[data-edit-slot]");
         if (editButton) editColorSlot(Number(editButton.dataset.editSlot));
     });
-    document.getElementById("colorBookForm").addEventListener("submit", event => {
+    document.getElementById("colorBookForm").addEventListener("submit", async event => {
         event.preventDefault();
         const hex = colorBookHexInput.value.trim();
         if (!/^#[0-9A-F]{6}$/i.test(hex)) {
@@ -557,12 +626,11 @@ export function initializeSlimToolbar({ recentColorsKey, colorBookKey, extraButt
         const page = colorBookPages[colorBookPageIndex];
         const previousColor = page[selectedColorSlot];
         page[selectedColorSlot] = { name: colorBookNameInput.value.trim() || hex.toUpperCase(), hex: hex.toUpperCase() };
-        if (!saveColorBook()) {
+        if (!await saveColorBook()) {
             page[selectedColorSlot] = previousColor;
             return;
         }
         colorBookHexInput.removeAttribute("aria-invalid");
-        colorBookStatus.textContent = "Farbe gespeichert.";
         renderColorBook();
     });
     document.getElementById("cancelColorBookEditBtn").addEventListener("click", () => {
@@ -595,9 +663,9 @@ export function initializeSlimToolbar({ recentColorsKey, colorBookKey, extraButt
         selectedColorSlot = null;
         renderColorBook();
     });
-    document.getElementById("addColorBookPageBtn").addEventListener("click", () => {
+    document.getElementById("addColorBookPageBtn").addEventListener("click", async () => {
         colorBookPages.push(Array(12).fill(null));
-        if (!saveColorBook()) {
+        if (!await saveColorBook()) {
             colorBookPages.pop();
             return;
         }
@@ -621,4 +689,5 @@ export function initializeSlimToolbar({ recentColorsKey, colorBookKey, extraButt
 
     renderColors();
     setStagedColor(stagedColor);
+    syncColorBookFromFirebase();
 }

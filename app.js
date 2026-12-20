@@ -2,6 +2,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/fireba
 import { getFirestore, collection, addDoc, updateDoc, deleteDoc, doc, onSnapshot, getDoc, getDocs, setDoc, writeBatch, serverTimestamp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-firestore.js";
 import { getAuth, GoogleAuthProvider, signInWithPopup, signOut, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
 import { initializeSlimToolbar } from "./slim-toolbar.js";
+import { registerServiceWorker } from "./pwa.js";
 
 const firebaseConfig = {
     apiKey: "AIzaSyCT7bYMjc-r5LpwLM9SdiTKkEtP-IKOcro",
@@ -15,6 +16,7 @@ const app = initializeApp(firebaseConfig);
 const db = getFirestore(app);
 const auth = getAuth(app);
 const provider = new GoogleAuthProvider();
+registerServiceWorker();
 
 // AUTHENTICATION & ROLE MANAGEMENT
 const loginBtn = document.getElementById("loginBtn");
@@ -99,7 +101,12 @@ let notebookSaveRevision = 0;
 let notebookStorageReady = false;
 const RECENT_COLORS_KEY = "star-map-recent-colors";
 const COLOR_BOOK_KEY = "star-map-color-book";
-initializeSlimToolbar({ recentColorsKey: RECENT_COLORS_KEY, colorBookKey: COLOR_BOOK_KEY, extraButtonId: "insertNotebookBulletsBtn" });
+initializeSlimToolbar({
+    recentColorsKey: RECENT_COLORS_KEY,
+    colorBookKey: COLOR_BOOK_KEY,
+    extraButtonId: "insertNotebookBulletsBtn",
+    colorBookCloud: { auth, db, doc, onAuthStateChanged, onSnapshot, setDoc, serverTimestamp }
+});
 
 const container = document.getElementById("mindmap");
 const data = { nodes: nodesData, edges: edgesData };
