@@ -1,0 +1,31 @@
+{
+  "id": "./",
+  "name": "STAR-MAP",
+  "short_name": "STAR MAP",
+  "description": "STAR-MAP - a personal map for thoughts, notes, and colors.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#0B1726",
+  "theme_color": "#0B1726",
+  "icons": [
+    {
+      "src": "icons/star-map-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icons/star-map-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "icons/star-map.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
